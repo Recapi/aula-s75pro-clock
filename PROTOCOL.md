@@ -1,53 +1,54 @@
-# Protocolo de hora do AULA S75 Pro
+# AULA S75 Pro clock protocol
 
-Descoberto capturando com `usbmon` o software oficial (Windows, rodando numa VM
-com o teclado repassado por USB) enquanto ele sincronizava a hora.
+Found by capturing, with `usbmon`, the official software (Windows, running in a
+VM with the keyboard passed through over USB) while it synced the time.
 
-## Dispositivo
+## Device
 
-| Campo | Valor |
+| Field | Value |
 |---|---|
 | USB VID:PID | `0c45:800a` (SONiX) |
-| Nome HID | `SONiX AULA-S75Pro` |
-| Interface | 3 (vendor, usage page `0xFF13`) |
-| Transporte | HID **Feature report**, report id `0`, 64 bytes |
+| HID name | `SONiX AULA-S75Pro` |
+| Interface | 3 (vendor-defined, usage page `0xFF13`) |
+| Transport | HID **Feature report**, report id `0`, 64 bytes |
 
-Em USB isso é um `SET_REPORT` (`bmRequestType=0x21`, `bRequest=0x09`,
-`wValue=0x0300`, `wIndex=3`, `wLength=64`), seguido de um `GET_REPORT`
-(`0xA1 0x01`) para ler a resposta. No Linux: `HIDIOCSFEATURE` / `HIDIOCGFEATURE`
-no `/dev/hidrawN` da interface 3.
+On the wire this is a `SET_REPORT` (`bmRequestType=0x21`, `bRequest=0x09`,
+`wValue=0x0300`, `wIndex=3`, `wLength=64`), followed by a `GET_REPORT`
+(`0xA1 0x01`) to read the reply. On Linux: `HIDIOCSFEATURE` / `HIDIOCGFEATURE`
+on the `/dev/hidrawN` node of interface 3.
 
-## Sequência para acertar a hora
+## Sequence to set the time
 
-Os bytes não listados são `00`.
+Bytes not listed are `00`.
 
-| # | Pacote (64 bytes) | Resposta | Função provável |
+| # | Packet (64 bytes) | Reply | Likely purpose |
 |---|---|---|---|
-| 1 | `04 18` | `04 18 00 01` | abrir sessão |
-| 2 | `04 28 00 00 00 00 00 00 01` | `04 28 00 01 00 00 00 00 01` | preparar |
-| 3 | `00 01 5A AA MM DD hh mm ss 00 DS` … `AA 55` (bytes 62-63) | eco do pacote | **data e hora** |
-| 4 | `04 02` | `04 02 00 01` | confirmar / encerrar |
+| 1 | `04 18` | `04 18 00 01` | open session |
+| 2 | `04 28 00 00 00 00 00 00 01` | `04 28 00 01 00 00 00 00 01` | prepare |
+| 3 | `00 01 5A YY MM DD hh mm ss 00 WD` … `AA 55` (bytes 62-63) | echo of the packet | **date and time** |
+| 4 | `04 02` | `04 02 00 01` | commit / close |
 
-Campos do pacote 3 (todos em binário, não BCD):
+Fields of packet 3 (plain binary, not BCD):
 
-| Byte | Campo | Exemplo (01/12/2026 18:15:14, terça) |
+| Byte | Field | Example (2026-12-01 18:15:14, Tuesday) |
 |---|---|---|
-| 0-2 | cabeçalho fixo | `00 01 5A` |
-| 3 | ano − 2000 | `1A` (26) |
-| 4 | mês | `0C` (12) |
-| 5 | dia | `01` |
-| 6 | hora (0-23) | `12` (18) |
-| 7 | minuto | `0F` (15) |
-| 8 | segundo | `0E` (14) |
-| 9 | ? (sempre `00`) | `00` |
-| 10 | dia da semana | `02` (terça) |
-| 62-63 | rodapé fixo | `AA 55` |
+| 0-2 | fixed header | `00 01 5A` |
+| 3 | year − 2000 | `1A` (26) |
+| 4 | month | `0C` (12) |
+| 5 | day | `01` |
+| 6 | hour (0-23) | `12` (18) |
+| 7 | minute | `0F` (15) |
+| 8 | second | `0E` (14) |
+| 9 | unknown (always `00`) | `00` |
+| 10 | day of week | `02` (Tuesday) |
+| 62-63 | fixed trailer | `AA 55` |
 
-O software manda a **hora local** do Windows, sem fuso horário.
+The software sends Windows' **local time**, with no time zone information.
 
-## Não confirmado
+## Not confirmed
 
-- Domingo como `0`: só terça-feira (`2`) foi observada na captura. Domingo=0
-  segue a convenção `tm_wday` do C.
-- Comando de **leitura** da hora: o software não lê a hora do teclado, só escreve.
-- Upload de GIF/imagem para a tela: ainda não analisado.
+- Sunday as `0`: only Tuesday (`2`) was observed in the capture. Sunday=0
+  follows C's `tm_wday` convention.
+- A command to **read** the time: the official software only writes it, never
+  reads it back.
+- GIF/image upload to the screen: not analyzed yet.

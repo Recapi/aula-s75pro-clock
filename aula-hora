@@ -7,7 +7,8 @@ See PROTOCOL.md for details.
 
 Usage:
     aula-hora            send the current local time to the keyboard
-    aula-hora --teste    print the packets without sending anything (dry run)
+    aula-hora --dry-run  print the packets without sending anything
+                         (--teste is accepted as an alias)
 """
 import datetime
 import fcntl
@@ -51,8 +52,8 @@ def find_hidraw():
             continue
         return "/dev/" + os.path.basename(node)
     sys.exit(
-        "Teclado AULA S75 Pro não encontrado.\n"
-        "Ligue-o pelo CABO USB (o modo 2.4G/Bluetooth não aceita estes comandos)."
+        "AULA S75 Pro keyboard not found.\n"
+        "Connect it with the USB CABLE (2.4G/Bluetooth modes do not accept these commands)."
     )
 
 
@@ -67,14 +68,14 @@ def packet(*head, tail=b""):
 def time_packets(now):
     weekday = now.isoweekday() % 7  # Sunday=0 ... Saturday=6
     return [
-        ("abrir", packet(0x04, 0x18)),
-        ("preparar", packet(0x04, 0x28, 0, 0, 0, 0, 0, 0, 0x01)),
-        ("hora", packet(0x00, 0x01, 0x5A,
+        ("open", packet(0x04, 0x18)),
+        ("prepare", packet(0x04, 0x28, 0, 0, 0, 0, 0, 0, 0x01)),
+        ("time", packet(0x00, 0x01, 0x5A,
                         now.year - 2000, now.month, now.day,
                         now.hour, now.minute, now.second,
                         0x00, weekday,
                         tail=b"\xaa\x55")),
-        ("confirmar", packet(0x04, 0x02)),
+        ("commit", packet(0x04, 0x02)),
     ]
 
 
@@ -85,7 +86,7 @@ def ack_ok(sent, reply):
 
 
 def main():
-    dry_run = "--teste" in sys.argv[1:]
+    dry_run = any(a in ("--dry-run", "--teste") for a in sys.argv[1:])
     if any(a in ("-h", "--help") for a in sys.argv[1:]):
         print(__doc__.strip())
         return
@@ -102,7 +103,7 @@ def main():
     try:
         fd = os.open(path, os.O_RDWR)
     except PermissionError:
-        sys.exit(f"Sem permissão em {path}. Instale a regra udev (veja o README).")
+        sys.exit(f"Permission denied on {path}. Install the udev rule (see README).")
     try:
         for name, p in packets:
             buf = bytearray(b"\x00" + p)  # report id 0 + 64 bytes
@@ -111,11 +112,11 @@ def main():
             reply = bytearray(65)
             fcntl.ioctl(fd, HIDIOCGFEATURE(len(reply)), reply)
             if not ack_ok(p, bytes(reply[1:])):
-                sys.exit(f"Resposta inesperada no passo '{name}': {bytes(reply[1:17]).hex(' ')}")
+                sys.exit(f"Unexpected reply at step '{name}': {bytes(reply[1:17]).hex(' ')}")
     finally:
         os.close(fd)
 
-    print(f"Relógio do teclado acertado para {now:%d/%m/%Y %H:%M:%S} ({path}).")
+    print(f"Keyboard clock set to {now:%Y-%m-%d %H:%M:%S} ({path}).")
 
 
 if __name__ == "__main__":
