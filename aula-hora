@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Sync the TFT screen clock of the AULA S75 Pro keyboard from Linux.
+
+Reads the computer's local time and writes it to the keyboard over hidraw,
+using the same 4 HID Feature reports the official Windows software sends.
+See PROTOCOL.md for details.
+
+Usage:
+    aula-hora            send the current local time to the keyboard
+    aula-hora --teste    print the packets without sending anything (dry run)
+"""
+import datetime
+import fcntl
+import glob
+import os
+import sys
+import time
+
+VID, PID = 0x0C45, 0x800A
+HID_NAME = "AULA-S75Pro"
+INTERFACE = 3  # vendor-defined interface (usage page 0xFF13)
+
+
+def _ioc_rw(nr, size):
+    """_IOC(_IOC_READ | _IOC_WRITE, 'H', nr, size) from <linux/hidraw.h>."""
+    return (3 << 30) | (size << 16) | (ord("H") << 8) | nr
+
+
+def HIDIOCSFEATURE(size):
+    return _ioc_rw(0x06, size)
+
+
+def HIDIOCGFEATURE(size):
+    return _ioc_rw(0x07, size)
+
+
+def find_hidraw():
+    """Return /dev/hidrawN for the keyboard's interface 3, or exit with an error."""
+    for node in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
+        dev = os.path.realpath(os.path.join(node, "device"))
+        try:
+            with open(os.path.join(dev, "uevent")) as f:
+                uevent = dict(line.strip().split("=", 1) for line in f if "=" in line)
+        except OSError:
+            continue
+        if uevent.get("HID_ID", "").upper() != f"0003:{VID:08X}:{PID:08X}":
+            continue
+        if HID_NAME not in uevent.get("HID_NAME", ""):
+            continue
+        if not uevent.get("HID_PHYS", "").endswith(f"/input{INTERFACE}"):
+            continue
+        return "/dev/" + os.path.basename(node)
+    sys.exit(
+        "Teclado AULA S75 Pro não encontrado.\n"
+        "Ligue-o pelo CABO USB (o modo 2.4G/Bluetooth não aceita estes comandos)."
+    )
+
+
+def packet(*head, tail=b""):
+    p = bytearray(64)
+    p[: len(head)] = bytes(head)
+    if tail:
+        p[-len(tail):] = tail
+    return bytes(p)
+
+
+def time_packets(now):
+    weekday = now.isoweekday() % 7  # Sunday=0 ... Saturday=6
+    return [
+        ("abrir", packet(0x04, 0x18)),
+        ("preparar", packet(0x04, 0x28, 0, 0, 0, 0, 0, 0, 0x01)),
+        ("hora", packet(0x00, 0x01, 0x5A,
+                        now.year - 2000, now.month, now.day,
+                        now.hour, now.minute, now.second,
+                        0x00, weekday,
+                        tail=b"\xaa\x55")),
+        ("confirmar", packet(0x04, 0x02)),
+    ]
+
+
+def ack_ok(sent, reply):
+    if sent[0] == 0x04:  # command packets: keyboard echoes the command with 0x01 at byte 3
+        return reply[:2] == sent[:2] and reply[3] == 0x01
+    return reply[:11] == sent[:11]  # time packet: keyboard echoes it back
+
+
+def main():
+    dry_run = "--teste" in sys.argv[1:]
+    if any(a in ("-h", "--help") for a in sys.argv[1:]):
+        print(__doc__.strip())
+        return
+
+    now = datetime.datetime.now()
+    packets = time_packets(now)
+
+    if dry_run:
+        for name, p in packets:
+            print(f"{name:10} {p.hex(' ')}")
+        return
+
+    path = find_hidraw()
+    try:
+        fd = os.open(path, os.O_RDWR)
+    except PermissionError:
+        sys.exit(f"Sem permissão em {path}. Instale a regra udev (veja o README).")
+    try:
+        for name, p in packets:
+            buf = bytearray(b"\x00" + p)  # report id 0 + 64 bytes
+            fcntl.ioctl(fd, HIDIOCSFEATURE(len(buf)), buf)
+            time.sleep(0.04)
+            reply = bytearray(65)
+            fcntl.ioctl(fd, HIDIOCGFEATURE(len(reply)), reply)
+            if not ack_ok(p, bytes(reply[1:])):
+                sys.exit(f"Resposta inesperada no passo '{name}': {bytes(reply[1:17]).hex(' ')}")
+    finally:
+        os.close(fd)
+
+    print(f"Relógio do teclado acertado para {now:%d/%m/%Y %H:%M:%S} ({path}).")
+
+
+if __name__ == "__main__":
+    main()
