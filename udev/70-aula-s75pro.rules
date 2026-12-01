@@ -1,3 +1,3 @@
 # AULA S75 Pro (SONiX 0c45:800a): let the logged-in user access the keyboard's
-# hidraw nodes, so `aula-hora` can run without sudo.
+# hidraw nodes, so `aula-clock` can run without sudo.
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c45", ATTRS{idProduct}=="800a", TAG+="uaccess"

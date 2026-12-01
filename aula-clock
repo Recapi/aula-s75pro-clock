@@ -6,10 +6,10 @@ using the same 4 HID Feature reports the official Windows software sends.
 See PROTOCOL.md for details.
 
 Usage:
-    aula-hora            send the current local time to the keyboard
-    aula-hora --dry-run  print the packets without sending anything
-                         (--teste is accepted as an alias)
+    aula-clock            send the current local time to the keyboard
+    aula-clock --dry-run  print the packets without sending anything
 """
+import argparse
 import datetime
 import fcntl
 import glob
@@ -86,10 +86,14 @@ def ack_ok(sent, reply):
 
 
 def main():
-    dry_run = any(a in ("--dry-run", "--teste") for a in sys.argv[1:])
-    if any(a in ("-h", "--help") for a in sys.argv[1:]):
-        print(__doc__.strip())
-        return
+    parser = argparse.ArgumentParser(
+        prog="aula-clock",
+        description="Set the TFT screen clock of the AULA S75 Pro keyboard "
+                    "to the computer's local time.",
+    )
+    parser.add_argument("-n", "--dry-run", action="store_true",
+                        help="print the packets without sending anything")
+    dry_run = parser.parse_args().dry_run
 
     now = datetime.datetime.now()
     packets = time_packets(now)

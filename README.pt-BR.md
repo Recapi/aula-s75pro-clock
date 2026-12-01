@@ -27,7 +27,7 @@ sudo cp udev/70-aula-s75pro.rules /etc/udev/rules.d/
 sudo udevadm control --reload && sudo udevadm trigger
 
 # coloca o comando no PATH
-install -m 755 aula-hora ~/.local/bin/
+install -m 755 aula-clock ~/.local/bin/
 ```
 
 Depois de instalar a regra udev, desconecte e reconecte o cabo do teclado.
@@ -35,8 +35,8 @@ Depois de instalar a regra udev, desconecte e reconecte o cabo do teclado.
 ## Uso
 
 ```bash
-aula-hora            # grava a hora atual do computador no teclado
-aula-hora --dry-run  # só mostra os pacotes, não envia nada (--teste também funciona)
+aula-clock           # grava a hora atual do computador no teclado
+aula-clock --dry-run # só mostra os pacotes, não envia nada
 ```
 
 Saída esperada:

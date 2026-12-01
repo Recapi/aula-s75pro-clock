@@ -28,7 +28,7 @@ sudo cp udev/70-aula-s75pro.rules /etc/udev/rules.d/
 sudo udevadm control --reload && sudo udevadm trigger
 
 # put the command on your PATH
-install -m 755 aula-hora ~/.local/bin/
+install -m 755 aula-clock ~/.local/bin/
 ```
 
 After installing the udev rule, unplug and replug the keyboard cable.
@@ -36,8 +36,8 @@ After installing the udev rule, unplug and replug the keyboard cable.
 ## Usage
 
 ```bash
-aula-hora            # write the computer's current time to the keyboard
-aula-hora --dry-run  # only print the packets, send nothing
+aula-clock           # write the computer's current time to the keyboard
+aula-clock --dry-run # only print the packets, send nothing
 ```
 
 Expected output:
